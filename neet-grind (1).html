@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NEET Grind</title>
+<style>
+:root{--bg:#101c22;--card:#1a2b33;--line:#2e4650;--ink:#eef6f4;--mut:#9db6b9;--go:#3fe0a0;--bad:#ff6b7a;--gold:#ffc94d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main,header,nav{max-width:720px;margin:auto;padding:10px 14px}
+h1,h2,h3{margin:6px 0;line-height:1.2}h1{font-style:italic;font-weight:900}
+button,select,input,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 12px;max-width:100%}
+button{cursor:pointer;transition:transform .12s,border-color .2s}button:hover{border-color:var(--go)}button:active{transform:scale(.96)}
+:focus-visible{outline:2px solid var(--gold)}input,textarea{width:100%}
+.p{background:var(--go);color:#062418;font-weight:700;border:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.grid button{text-align:left;font-weight:700}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0;animation:in .25s}
+.opt{display:block;width:100%;text-align:left;margin:7px 0}
+.ok{border-color:var(--go)!important;background:#14503c}.no{border-color:var(--bad)!important;background:#57232d;animation:shake .3s}
+.bar{height:9px;background:#0a1317;border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:var(--go);transition:width .5s}
+.mut{color:var(--mut);font-size:14px}.pre{white-space:pre-line}
+.scores{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sbox{background:#0d191f;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--gold);color:#201500;padding:8px 14px;border-radius:9px;display:none;z-index:9}
+.cf{position:fixed;top:-10px;width:8px;height:14px;pointer-events:none;animation:fall 2s ease-in forwards}
+img{max-width:100%;border-radius:10px}
+@keyframes in{from{opacity:0;transform:translateY(8px)}}@keyframes shake{30%{transform:translateX(-7px)}70%{transform:translateX(7px)}}
+@keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<header></header><nav class="row"></nav><main></main><div id="toast" role="status"></div>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script>
+const firebaseConfig = {{
+  apiKey: "AIzaSyBW0JkmTusUFWfxHISdAjDQghw9xMuZ0bk",
+  authDomain: "neet-grind.firebaseapp.com",
+  databaseURL: "https://neet-grind-default-rtdb.firebaseio.com",
+  projectId: "neet-grind",
+  storageBucket: "neet-grind.firebasestorage.app",
+  messagingSenderId: "1076963566113",
+  appId: "1:1076963566113:web:206692e544c69ef2d7b960"
+};
+
+const $=s=>document.querySelector(s), esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const day=(n=0)=>{const d=new Date();d.setDate(d.getDate()+n);return d.toLocaleDateString('en-CA')};
+const hash=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))|0;return 'q'+(h>>>0).toString(36)};
+const M=(s,c,tag,q,o,a,e)=>({type:'mcq',s,c,src:'NCERT',tag,q,o:o.split('|'),a,e});
+const AR=(s,c,A,R,a,e)=>({type:'ar',s,c,src:'NCERT',tag:'NCERT',q:`Assertion: ${A}\nReason: ${R}`,o:['Both true; R explains A','Both true; R does not explain A','A true, R false','A false, R true'],a,e});
+const FB=(s,c,tag,q,ans,e)=>({type:'fill',s,c,src:'NCERT',tag,q,ans,e});
+const SAMPLE=[
+M('Physics','Units and Measurements','Formula','Dimensions of Planck’s constant are','MLT⁻¹|ML²T⁻¹|ML²T⁻²|ML³T⁻¹',1,'h = E/ν = ML²T⁻² × T.'),
+M('Physics','Laws of Motion','Formula','Apparent weight in a lift accelerating upward at a is','mg|m(g−a)|m(g+a)|ma',2,'N − mg = ma.'),
+M('Physics','Ray Optics','Formula','Critical angle C for a medium of refractive index n (to air)','sin C = n|sin C = 1/n|tan C = n|cos C = 1/n',1,'Snell’s law with r = 90°.'),
+M('Physics','Current Electricity','NCERT','A wire of resistance R is stretched to twice its length. New resistance:','R/2|2R|4R|8R',2,'Volume is constant, so R ∝ L².'),
+M('Chemistry','Periodicity','Exception','Which has the most negative electron gain enthalpy?','F|Cl|Br|O',1,'F is small, so electron repulsion lowers its value.'),
+M('Chemistry','Atomic Structure','Exception','Ground state configuration of Cr is','[Ar]3d⁴4s²|[Ar]3d⁵4s¹|[Ar]3d⁶|[Ar]3d³4s²4p¹',1,'Half-filled d subshell is extra stable.'),
+M('Chemistry','Chemical Bonding','NCERT','Shape of XeF₄ is','Tetrahedral|Square planar|See-saw|Octahedral',1,'sp³d² with two lone pairs.'),
+M('Chemistry','Solutions','Formula','van’t Hoff factor of K₄[Fe(CN)₆] on complete dissociation','4|5|10|11',1,'4 K⁺ and one complex ion.'),
+M('Biology','Cell','NCERT','Ribosomal RNA is actively synthesised in the','Nucleolus|Golgi body|Lysosome|Centrosome',0,'The nucleolus is the site of rRNA synthesis.'),
+M('Biology','Photosynthesis','NCERT','Primary CO₂ acceptor in C₄ plants','RuBP|PEP|OAA|PGA',1,'PEP in mesophyll cells.'),
+M('Biology','Human Reproduction','NCERT','Fertilisation in humans normally occurs in the','Uterus|Ampulla|Cervix|Infundibulum',1,'Ampullary region of the fallopian tube.'),
+M('Biology','Genetics','Table','AUG codes for','Valine|Methionine|Tryptophan|Stop',1,'It is also the start codon.'),
+AR('Physics','Work and Energy','Centripetal force does no work in uniform circular motion.','The force is perpendicular to the displacement.',0,'W = Fs cos 90° = 0.'),
+AR('Chemistry','Periodicity','Noble gases have positive electron gain enthalpy.','Their valence shells are completely filled.',0,'An added electron must enter the next shell.'),
+AR('Biology','Body Fluids','Human RBCs can carry more haemoglobin.','Mature human RBCs lack a nucleus.',0,'No nucleus leaves more space.'),
+FB('Biology','Cell','NCERT','The term “cell” follows the observations of ______.','Robert Hooke|Hooke','Hooke, 1665.'),
+FB('Biology','Breathing','NCERT','Tidal volume is about ______ mL.','500','About 500 mL.'),
+FB('Chemistry','Chemical Bonding','Table','sp³d² with no lone pair gives ______ geometry.','octahedral','Example: SF₆.'),
+FB('Physics','Magnetism','Table','SI unit of magnetic flux is the ______.','weber|Wb','1 Wb = 1 T m².')];
+
+const DEF=()=>({xp:0,streak:0,last:'',goal:30,today:{d:'',n:0},seen:{},marks:{},sr:{},vault:{},ch:{},custom:[],mute:false});
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+let S=Object.assign(DEF(),load('ng_s',{})), D=load('ng_d',[]);
+function store(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){toast('Storage full or blocked. Export a backup now.');return false}}
+const save=()=>{store('ng_s',S);head()};
+const bank=()=>[...SAMPLE,...S.custom].map(q=>({...q,id:hash(q.type+q.q)}));
+const level=()=>Math.floor(S.xp/100)+1;
+function addXP(n){const b=level();S.xp=Math.max(0,S.xp+n);if(level()>b){toast('Level up: '+level());boom();beep(660,880,1100)}else if(level()<b){toast('Demoted to level '+level());beep(300,200,120)}save()}
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',2500)}
+let AC;function beep(...f){if(S.mute)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume();f.forEach((hz,i)=>{const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime+i*.09;o.frequency.value=hz;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.15);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+.16)})}catch(e){}}
+function boom(){for(let i=0;i<70;i++){const e=document.createElement('i');e.className='cf';e.style.cssText=`left:${Math.random()*100}vw;background:hsl(${Math.random()*360} 90% 60%);animation-delay:${Math.random()*.5}s`;document.body.append(e);setTimeout(()=>e.remove(),2800)}}
+function head(){const live=S.last>=day(-1)?S.streak:0,n=S.today.d===day()?S.today.n:0;
+$('header').innerHTML=`<div class="row" style="justify-content:space-between"><h1>NEET Grind</h1><button onclick="S.mute=!S.mute;save()" aria-label="Toggle sound">${S.mute?'🔇':'🔊'}</button></div>
+<div>Level ${level()}, ${S.xp} XP, 🔥 ${live} day streak</div><div class="bar"><i style="width:${S.xp%100}%"></i></div>
+<div class="mut">Daily goal ${n}/${S.goal}</div><div class="bar"><i style="width:${Math.min(100,n/S.goal*100)}%;background:var(--gold)"></i></div>`}
+
+function record(q,ok){const t=day();
+if(S.today.d!==t){S.streak=S.last===day(-1)?S.streak+1:1;S.last=t;S.today={d:t,n:0};if(S.streak>1){boom();toast(S.streak+' day streak')}}
+if(++S.today.n===+S.goal){boom();toast('Daily goal done')}
+if(q.id){const k=q.s+'|'+q.c,c=S.ch[k]||[0,0];S.ch[k]=[c[0]+ok,c[1]+1];
+ const r=S.sr[q.id],I=[1,3,7,14,30];
+ if(!ok)S.sr[q.id]={i:0,due:day(1)};else if(!r)S.sr[q.id]={i:0,due:day(1)};else if(r.due<=t){const i=Math.min(4,r.i+1);S.sr[q.id]={i,due:day(I[i])}}
+ if(!ok)S.vault[q.id]=0;else if(q.id in S.vault&&++S.vault[q.id]>=2)delete S.vault[q.id]}
+save()}
+
+function lev(a,b){let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]!==b[j-1]));p=c}return p[b.length]}
+function isClose(x,ans){const n=s=>String(s).toLowerCase().replace(/[^\p{L}\p{N}.+-]/gu,'').replace(/\.$/,'');const a=n(x);return !!a&&String(ans).split('|').some(v=>{const b=n(v);if(a===b)return true;if(/\d/.test(b)||['hypo','hyper'].some(w=>a.includes(w)!==b.includes(w)))return false;return lev(a,b)<=(b.length<=3?0:b.length<=8?1:2)})}
+
+let F={s:'All',c:'All',src:'NCERT'},G=null,timers=[],R=null;
+const stop=()=>{timers.forEach(clearInterval);timers=[]};
+const filt=a=>a.filter(q=>(F.s==='All'||q.s===F.s)&&(F.c==='All'||q.c===F.c)&&(F.src==='PYQ'?(/pyq/i.test(String(q.src))||/^\d{4}$/.test(String(q.src))):String(q.src).toUpperCase()==='NCERT'));
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const queue=a=>shuffle(a).sort((x,y)=>!!S.seen[x.id]-!!S.seen[y.id]);
+function filters(){const sel=(k,l,v)=>`<select aria-label="${l}" onchange="F.${k}=this.value;${k==='s'?"F.c='All';":''}${R?'raceHome()':'home()'}">${v.map(x=>`<option value="${esc(x)}" ${F[k]===x?'selected':''}>${x==='All'?'All '+l:esc(x)}</option>`).join('')}</select>`;
+const b=bank();return `<div class="row">${sel('s','subjects',['All','Physics','Chemistry','Biology'])}${sel('c','chapters',['All',...new Set(b.filter(q=>F.s==='All'||q.s===F.s).map(q=>q.c))])}${sel('src','sources',['NCERT','PYQ'])}</div>`}
+
+function go(p){flush();stop();G=null;leaveRace();({home,stats,dia,data,race:raceHome})[p]()}
+function home(){const b=bank(),due=b.filter(q=>S.sr[q.id]?.due<=day()).length;
+const m=[['arcade','🎮 Arcade'],['ar','⚖️ Assertion–Reason'],['fill','✍️ NCERT blanks'],['marks','🔖 Bookmarks ('+Object.keys(S.marks).length+')'],['due','🔁 Due today ('+due+')'],['vault','🧨 Mistake vault ('+Object.keys(S.vault).length+')']];
+$('main').innerHTML=filters()+`<div class="grid">${m.map(x=>`<button onclick="start('${x[0]}')">${x[1]}</button>`).join('')}</div>
+<p class="mut">Filters apply to the first three modes. Unseen questions come first.</p><button onclick="S.seen={};save();toast('Seen list reset')">Reset seen</button>`}
+function start(mode,list){const b=bank();
+if(!list){const t={arcade:['mcq'],ar:['ar'],fill:['fill']}[mode];
+ list=t?filt(b).filter(q=>t.includes(q.type)):b.filter(q=>mode==='marks'?S.marks[q.id]:mode==='due'?S.sr[q.id]?.due<=day():q.id in S.vault)}
+if(!list.length)return toast('No questions here. Change filters or import some.');
+stop();G={mode,list:queue(list),i:0,combo:0,log:[]};show()}
+function show(){const q=G.list[G.i];if(!q)return finish();G.done=false;G.t=Date.now();S.seen[q.id]=1;save();
+$('main').innerHTML=`<div class="row mut"><span>${G.i+1}/${G.list.length}</span><span>Combo ${G.combo}</span><button onclick="bm()">${S.marks[q.id]?'🔖 Saved':'Bookmark'}</button><button onclick="finish()">End</button></div>
+<div class="card"><div class="mut">${esc(q.s)}, ${esc(q.c)} (${esc(q.src)})</div><h3 class="pre">${esc(q.q)}</h3>
+${q.type==='fill'?`<input id="in" autocomplete="off" placeholder="Type your answer" onkeydown="if(event.key==='Enter')chk()"><div class="row"><button class="p" onclick="chk()">Check</button><button onclick="chk(true)">Reveal</button></div>`:q.o.map((o,i)=>`<button class="opt" onclick="pick(${i})">${'ABCD'[i]}. ${esc(o)}</button>`).join('')}<div id="fb"></div></div>`}
+function bm(){const id=G.list[G.i].id;S.marks[id]?delete S.marks[id]:S.marks[id]=1;save();event.target.textContent=S.marks[id]?'🔖 Saved':'Bookmark'}
+function award(q,ok){record(q,ok);if(ok){G.combo++;addXP(10*Math.min(3,1+Math.floor((G.combo-1)/3)));if(G.combo%5===0)boom()}else{G.combo=0;addXP(-3)}}
+function pick(n){if(G.done)return;G.done=true;const q=G.list[G.i],ok=n===q.a,sec=(Date.now()-G.t)/1000;G.log.push({q,n,ok,sec});
+award(q,ok);beep(...ok?[600,900]:[200,150]);
+document.querySelectorAll('.opt').forEach((e,i)=>{if(i===q.a)e.classList.add('ok');else if(i===n)e.classList.add('no')});
+$('#fb').innerHTML=`<p>${esc(q.e)}</p><button class="p" onclick="nxt()">Next</button>`}
+function chk(reveal){if(G.done)return;const q=G.list[G.i],ok=!reveal&&isClose($('#in').value,q.ans);G.done=true;G.pend={q,ok};beep(...ok?[600,900]:[200,150]);
+$('#in').disabled=true;$('#in').className=ok?'ok':'no';
+$('#fb').innerHTML=`<p>Answer: <b>${esc(q.ans.split('|')[0])}</b>. ${esc(q.e)}</p><div class="row">${ok?'':`<button onclick="G.pend.ok=true;this.textContent='Counted as right';this.disabled=true">Actually I knew it — count as right</button>`}<button class="p" onclick="nxt()">Next</button></div>`}
+function flush(){if(G?.pend){const p=G.pend;G.pend=null;award(p.q,p.ok);G.log.push(p)}}
+function nxt(){flush();G.i++;show()}
+function finish(){flush();stop();const g=G;G=null;const c=g.log.filter(x=>x.ok).length,w=g.log.filter(x=>!x.ok&&x.n!==-1).length;
+let h=`<h2>Session complete</h2><p>${c} right, ${w} wrong out of ${g.list.length}</p>`;
+if(c&&c===g.list.length)boom();$('main').innerHTML=h+'<button class="p" onclick="home()">Back to practice</button>'}
+
+function stats(){const e=Object.entries(S.ch).map(([k,[c,t]])=>({k,p:Math.round(c/t*100),t})).sort((a,b)=>a.p-b.p);
+$('main').innerHTML=`<h2>Weak-spot radar</h2>${e.length&&e[0].p<65?'<button class="p" onclick="drill()">Drill weakest chapter</button>':''}${e.map(x=>`<div class="card">${esc(x.k.replace('|',': '))} <b style="color:var(${x.p<65?'--bad':'--go'})">${x.p}%</b> <span class="mut">of ${x.t}</span><div class="bar"><i style="width:${x.p}%;background:var(${x.p<65?'--bad':'--go'})"></i></div></div>`).join('')||'<p>Answer a few questions to see chapter accuracy.</p>'}<label>Daily goal <input type="number" min="1" value="${+S.goal}" onchange="S.goal=Math.max(1,+this.value||30);save()"></label>`}
+function drill(){const k=Object.entries(S.ch).sort((a,b)=>a[1][0]/a[1][1]-b[1][0]/b[1][1])[0][0];start('arcade',bank().filter(q=>q.s+'|'+q.c===k))}
+
+function dia(){$('main').innerHTML=`<h2>NCERT diagrams</h2><div class="card"><p class="mut">Use an image that already has numbers or letters marked on it.</p><input type="file" id="img" accept="image/*"><div class="row"><select id="ds"><option>Biology<option>Chemistry<option>Physics</select><input id="dc" placeholder="Chapter or diagram name"></div><textarea id="dl" rows="4" placeholder="One label per line:\n1=Nucleus\nA=Cell wall"></textarea><button class="p" onclick="addDia()">Save diagram</button></div>
+${D.map((d,i)=>`<div class="row"><button onclick="quizDia(${i})">Quiz: ${esc(d.s)}, ${esc(d.c)}</button><button onclick="if(confirm('Delete diagram?')){D.splice(${i},1);store('ng_d',D);dia()}">Delete</button></div>`).join('')}`}
+function addDia(){const f=$('#img').files[0],l=$('#dl').value.split('\n').map(x=>x.split('=')).filter(x=>x[1]?.trim()).map(x=>[x[0].trim(),x.slice(1).join('=').trim()]),s=$('#ds').value,c=$('#dc').value.trim()||'Diagram';
+if(!f||!l.length)return toast('Add an image and at least one label like 1=Nucleus');
+const im=new Image(),u=URL.createObjectURL(f);im.onload=()=>{const k=Math.min(1,900/Math.max(im.width,im.height)),v=document.createElement('canvas');v.width=im.width*k;v.height=im.height*k;const x=v.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,v.width,v.height);x.drawImage(im,0,0,v.width,v.height);URL.revokeObjectURL(u);D.push({s,c,l,img:v.toDataURL('image/jpeg',.75)});if(!store('ng_d',D))D.pop();dia()};im.onerror=()=>toast('That image could not be read');im.src=u}
+let Q;function quizDia(i){const d=D[i];Q=d;G={combo:0,log:[],mode:'dia'};
+$('main').innerHTML=`<div class="card"><h3>${esc(d.c)}</h3><img src="${esc(d.img)}" alt="Diagram to label">${d.l.map((x,j)=>`<div class="row"><b>${esc(x[0])}</b><input id="l${j}" style="flex:1;width:auto"><span id="r${j}"></span></div>`).join('')}<div class="row"><button class="p" onclick="markDia()">Check</button><button onclick="markDia(true)">Reveal all</button></div></div>`}
+function markDia(rev){if(Q.res)return;const res=Q.l.map((x,j)=>!rev&&isClose($('#l'+j).value,x[1]));
+res.forEach((ok,j)=>{$('#l'+j).className=ok?'ok':'no';$('#l'+j).disabled=true;$('#r'+j).innerHTML=esc(Q.l[j][1])+(ok?'':` <button onclick="DR[${j}]=true;this.textContent='Counted';this.disabled=true">I knew it</button>`)});
+window.DR=res;event.target.parentElement.innerHTML='<button class="p" onclick="doneDia()">Done</button>';G.pendD=true}
+function doneDia(){const n=DR.filter(Boolean).length;DR.forEach(ok=>record({},ok));addXP(n*5-(DR.length-n)*2);if(n===DR.length)boom();toast(n+'/'+DR.length+' correct');G=null;dia()}
+
+const COLS={mcq:'subject,chapter,source,tag,question,a,b,c,d,answer,explanation',fill:'subject,chapter,source,tag,question,answer,explanation',ar:'subject,chapter,source,tag,assertion,reason,answer,explanation'};
+const EX={mcq:'Biology,Cell,NCERT,NCERT,Powerhouse of the cell?,Nucleus,Mitochondrion,Ribosome,Golgi body,B,Site of ATP synthesis',fill:'Biology,Cell,NCERT,NCERT,ATP is made in the ______.,mitochondria|mitochondrion,Aerobic respiration',ar:'Physics,Optics,NCERT,NCERT,The sky looks blue.,Short wavelengths scatter more.,A,Rayleigh scattering'};
+function data(){$('main').innerHTML=`<h2>Import and backup</h2>${Object.keys(COLS).map(t=>`<div class="card"><h3>${{mcq:'MCQ',fill:'Fill in the blanks',ar:'Assertion–Reason'}[t]} CSV</h3><div class="row"><button onclick="dl('${t}-template.csv',COLS.${t}+'\\n'+EX.${t})">Download template</button><input type="file" accept=".csv" onchange="imp(this,'${t}')"></div></div>`).join('')}
+<div class="card"><h3>Backup</h3><div class="row"><button onclick="dl('neet-grind-backup.json',JSON.stringify({S,D}))">Export JSON</button><label>Restore <input type="file" accept=".json" onchange="restore(this)"></label></div></div>`}
+function dl(n,t){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t]));a.download=n;a.click()}
+function csv(t){const out=[];let r=[],v='',q=false;t=t.replace(/^\uFEFF/,'')+'\n';for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c!=='"')v+=c;else if(t[i+1]==='"'){v+='"';i++}else q=false}else if(c==='"'&&!v)q=true;else if(c===','){r.push(v.trim());v=''}else if(c==='\n'){r.push(v.trim());v='';if(r.some(x=>x))out.push(r);r=[]}else v+=c}return out}
+async function imp(el,t){const rows=csv(await el.files[0].text()).slice(1),have=new Set(bank().map(q=>q.id));let n=0;
+for(const r of rows){if(r.length<COLS[t].split(',').length-1)continue;const [s,c,src,tag]=r,sub=['Physics','Chemistry','Biology'].find(x=>x.toLowerCase()===s.toLowerCase());if(!sub||!r[4])continue;let q;
+const ans=v=>'ABCD1234'.indexOf((v||'?').toUpperCase())%4;
+if(t==='fill'){if(!r[5])continue;q=FB(sub,c,tag,r[4],r[5],r[6]||'')}
+else if(t==='ar'){const a=ans(r[6]);if(a<0)continue;q=AR(sub,c,r[4],r[5],a,r[7]||'')}
+else{const a=ans(r[9]);if(a<0||r.slice(5,9).some(x=>!x))continue;q=M(sub,c,tag,r[4],'',a,r[10]||'');q.o=r.slice(5,9)}
+q.src=src||'NCERT';q.tag=tag||'NCERT';const id=hash(q.type+q.q);if(!have.has(id)){have.add(id);S.custom.push(q);n++}}
+save();toast(`Imported ${n}, skipped ${rows.length-n}`);el.value=''}
+async function restore(el){try{const j=JSON.parse(await el.files[0].text());if(typeof j.S?.xp!=='number'||!Array.isArray(j.S.custom)||!Array.isArray(j.D))throw 0;S=Object.assign(DEF(),j.S);D=j.D;save();store('ng_d',D);toast('Backup restored')}catch(e){toast('That is not a NEET Grind backup')}}
+
+let db=null,offset=0;
+try{if(firebaseConfig.databaseURL&&window.firebase){firebase.initializeApp(firebaseConfig);db=firebase.database();db.ref('.info/serverTimeOffset').on('value',s=>offset=s.val()||0)}}catch(e){console.error(e)}
+const now=()=>Date.now()+offset, me=Math.random().toString(36).slice(2,10);
+function leaveRace(){if(R?.ref){R.ref.off();const p=R.ref.child('players/'+me);p.onDisconnect().cancel();p.update({left:true}).catch(()=>{})}R=null}
+function raceHome(){if(!db){$('main').innerHTML=`<div class="card"><h2>Set up Duel</h2><p>Paste your Firebase config (with <b>databaseURL</b>) at the top of the script.</p></div>`;return}
+R=R||{len:10};$('main').innerHTML=`<h2>Pick the test</h2>${filters()}<div class="row"><select onchange="R.len=+this.value">${[10,20,30].map(n=>`<option value="${n}" ${R.len===n?'selected':''}>${n} questions</option>`)}</select><input id="nm" placeholder="Your name" maxlength="14"><button class="p" onclick="mkRoom()">Create room</button></div><div class="row"><input id="code" inputmode="numeric" maxlength="4" placeholder="4-digit room code"><button onclick="joinRoom()">Join room</button></div>`}
+const player=()=>({name:$('#nm').value.trim()||'Player',i:0,score:0,combo:0,t:0});
+async function mkRoom(){try{const deck=shuffle(filt(bank()).filter(q=>q.o)).slice(0,R.len);if(!deck.length)return toast('No questions for this filter');
+if(deck.length<R.len)toast(`Only ${deck.length} questions match. Using those.`);
+const p=player();for(let k=0;k<10;k++){const code=String(1000+Math.random()*9000|0),ref=db.ref('rooms/'+code);
+ const old=(await ref.once('value')).val();if(old&&now()-old.made<36e5)continue;
+ await ref.set(JSON.parse(JSON.stringify({made:now(),host:me,deck,players:{[me]:p}})));return enter(ref,code)}toast('No free code. Try again.')}catch(e){toast('Firebase error: '+e.message)}}
+async function joinRoom(){try{const code=$('#code').value.trim(),p=player();if(!/^\d{4}$/.test(code))return toast('Enter 4 digits');const ref=db.ref('rooms/'+code),v=(await ref.once('value')).val();if(!v||v.startAt)return toast('Room not found or already started');
+const res=await ref.child('players').transaction(x=>{if(!x)return x;if(Object.keys(x).length>=2)return;x[me]=p;return x});
+if(!res.committed||!res.snapshot.val()?.[me])return toast('Room is full or closed');enter(ref,code)}catch(e){toast('Firebase error: '+e.message)}}
+function enter(ref,code){R={ref,code,i:0,score:0,combo:0,ui:''};ref.child(`players/${me}/left`).onDisconnect().set(true);ref.on('value',s=>{R.v=s.val();if(R.v)draw()},e=>toast(e.message))}
+function setReady(){R.ref.child('players/'+me).update({ready:true})}
+function draw(){const v=R.v,P=v.players||{},ids=Object.keys(P),n=v.deck.length;if(!P[me])return;
+if(!v.startAt){if(v.host===me&&ids.length===2&&ids.every(k=>P[k].ready&&!P[k].left))return void R.ref.child('startAt').set(now()+3000);
+ $('main').innerHTML=`<div class="card"><h2>Room ${R.code}</h2>${ids.map(k=>`<p>${esc(P[k].name)} ${P[k].left?'(left)':P[k].ready?'✅ ready':'waiting'}</p>`).join('')}${ids.length<2?'<p class="mut">Share the code with your friend.</p>':''}<button class="p" onclick="setReady()">Ready</button></div>`;return}
+if(!R.ui){R.ui='count';
+ $('main').innerHTML=`<div class="card"><div class="row" style="justify-content:space-between"><b>Test Timer: <span id="rtimer">0s</span></b><span class="mut">Room ${R.code}</span></div><div id="rscores" class="scores"></div></div><div id="rq" class="card"></div>`;
+ let last;
+ const cd=setInterval(()=>{const s=Math.ceil((R.v.startAt-now())/1000);if(s>0){if(s!==last){beep(440);$('#rq').innerHTML=`<h1 style="font-size:64px;text-align:center">${s}</h1>`;last=s}}else{clearInterval(cd);beep(880,1100);R.ui='run';raceQ();draw()}},100);
+ const clk=setInterval(()=>{const e=$('#rtimer');if(e&&R?.v?.startAt&&R.ui==='run')e.textContent=Math.max(0,Math.floor((now()-R.v.startAt)/1000))+'s'},250);
+ timers.push(cd,clk)}
+const other=ids.find(k=>k!==me),my=P[me],rv=other?P[other]:null;
+if($('#rscores'))$('#rscores').innerHTML=[my,rv].filter(Boolean).map(p=>`<div class="sbox"><div class="mut">${esc(p.name)}${p===my?' (you)':''}${p.left?' · left':''}</div><div><b>${+p.score}</b> pts · ${+p.i}/${n} Qs</div></div>`).join('');
+if(R.ui==='run'&&R.i>=n&&rv&&(rv.i>=n||rv.left))podium(rv,n)}
+function raceQ(){const q=R.v.deck[R.i];if(!q){$('#rq').innerHTML='<h3>Finished. Waiting for your friend…</h3>';return}R.lock=false;
+$('#rq').innerHTML=`<div class="mut">Q${R.i+1}/${R.v.deck.length}</div><h3 class="pre">${esc(q.q)}</h3>${q.o.map((x,i)=>`<button class="opt" onclick="racePick(${i})">${esc(x)}</button>`).join('')}`}
+function racePick(a){if(R.lock)return;R.lock=true;const q=R.v.deck[R.i],ok=a===q.a,cur=R;R.i++;R.score+=ok?4:-1;R.combo=ok?R.combo+1:0;record(q,ok);beep(...ok?[600,900]:[200,150]);
+document.querySelectorAll('#rq .opt').forEach((e,i)=>{if(i===q.a)e.classList.add('ok');else if(i===a)e.classList.add('no')});
+R.ref.child('players/'+me).update({i:R.i,score:R.score,combo:R.combo,t:Math.max(1,(now()-R.v.startAt)/1000)});
+timers.push(setTimeout(()=>R===cur&&R.ui==='run'&&raceQ(),700))}
+function podium(o,n){R.ui='end';const my=R.v.players[me],forfeit=o.left&&o.i<n;
+const res=forfeit?1:Math.sign(my.score-o.score||o.t-my.t);const xp=(res>0?50:0)-(res<0||my.score<0?30:0);addXP(xp);if(res>0){boom();beep(523,659,784,1046)}
+$('#rq').innerHTML=`<h2>${res>0?'🏆 You win':res<0?'🥈 Friend wins':'🤝 Tie'}</h2><div class="scores"><div class="sbox"><div class="mut">You (${esc(my.name)})</div><b>${+my.score}</b> pts · ${(+my.t||0).toFixed(1)}s</div><div class="sbox"><div class="mut">${esc(o.name)}${forfeit?' (left)':''}</div><b>${+o.score}</b> pts · ${(+o.t||0).toFixed(1)}s</div></div><p class="mut">${xp>0?'+':''}${xp} XP</p><button class="p" onclick="go('race')">New test</button>`}
+
+$('nav').innerHTML=[['home','Practice'],['stats','Radar'],['dia','Diagrams'],['race','Duel'],['data','Import']].map(x=>`<button onclick="go('${x[0]}')">${x[1]}</button>`).join('');
+head();home();
+</script></body></html>
